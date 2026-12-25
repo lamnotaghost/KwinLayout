@@ -36,5 +36,8 @@ kwriteconfig6 --file kwinrc --group Plugins --key "${ID}Enabled" true
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect "$ID" >/dev/null 2>&1 || true
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect "$ID" >/dev/null
 
+echo "→ Назначаю Meta+стрелки"
+/usr/bin/python3 "$DIR/settings/arrow_shortcuts.py" install "$CONFIG/windowlayouts-meta"
+
 echo
 echo "Готово. Переключатель шаблонов: Meta+Ctrl+L (можно изменить в «Шаблоны окон»)."

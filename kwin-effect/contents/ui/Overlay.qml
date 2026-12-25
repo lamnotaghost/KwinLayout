@@ -218,7 +218,7 @@ Item {
             if (exclude && exclude.indexOf(w) !== -1) {
                 continue;
             }
-            if (!w.deleted && !w.minimized && !w.dock && (w.managed || w.desktopWindow) && core.onCurrentDesktop(w)) {
+            if (!w.deleted && !w.minimized && (!w.dock || mode === "arrow") && (w.managed || w.desktopWindow) && core.onCurrentDesktop(w)) {
                 out.push(w);
             }
         }
@@ -292,6 +292,7 @@ Item {
     }
 
     function closeNow() {
+        slide.stop();
         fadeOutTimer.stop();
         moveEndTimer.stop();
         settleTimer.stop();
@@ -332,6 +333,43 @@ Item {
         moveItems = items;
         closing = true;
         startMoveTimers();
+    }
+
+    readonly property bool sliding: shown && mode === "arrow"
+    property real slideProgress: 0
+
+    NumberAnimation {
+        id: slide
+        target: ov
+        property: "slideProgress"
+        from: 0
+        to: 1
+        duration: Kirigami.Units.longDuration
+        easing.type: Easing.OutCubic
+        onFinished: ov.closeNow()
+    }
+
+    function slideWindow(w, from, to) {
+        if (!slide.duration || (shown && !sliding)) {
+            return;
+        }
+        if (sliding && moveItems[0].w === w) {
+            var last = moveItems[0];
+            var t = slideProgress;
+            from = {};
+            ["x", "y", "w", "h"].forEach(function (k) {
+                from[k] = last.from[k] + (last.to[k] - last.from[k]) * t;
+            });
+        } else {
+            mode = "arrow";
+            snapshotWindows();
+        }
+        slide.stop();
+        closing = true;
+        slideProgress = 0;
+        moveItems = [{ w: w, from: from, to: to }];
+        effect.visible = true;
+        slide.start();
     }
 
     function playMoves(items) {
@@ -464,6 +502,12 @@ Item {
     }
 
     function handleKey(event) {
+        if (sliding && event.modifiers === Qt.MetaModifier &&
+                [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].indexOf(event.key) !== -1) {
+            event.accepted = true;
+            core.tileArrow(event.key);
+            return;
+        }
         if (closing) {
             event.accepted = true;
             return;

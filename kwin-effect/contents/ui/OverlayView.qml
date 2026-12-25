@@ -47,7 +47,8 @@ Item {
                     return null;
                 }
                 readonly property rect live: modelData.frameGeometry
-                property real t: 0
+                property real moveProgress: 0
+                readonly property real t: view.ov && view.ov.mode === "arrow" ? view.ov.slideProgress : moveProgress
                 readonly property real fx: mv ? mv.from.x + (mv.to.x - mv.from.x) * t : live.x
                 readonly property real fy: mv ? mv.from.y + (mv.to.y - mv.from.y) * t : live.y
                 readonly property real fw: mv ? mv.from.w + (mv.to.w - mv.from.w) * t : live.width
@@ -85,8 +86,8 @@ Item {
 
                 onMvChanged: {
                     anim.stop();
-                    t = 0;
-                    if (mv) {
+                    moveProgress = 0;
+                    if (mv && view.ov.mode !== "arrow") {
                         anim.start();
                     }
                 }
@@ -94,7 +95,7 @@ Item {
                 NumberAnimation {
                     id: anim
                     target: win
-                    property: "t"
+                    property: "moveProgress"
                     from: 0
                     to: 1
                     duration: view.ov ? view.ov.moveDuration : 0

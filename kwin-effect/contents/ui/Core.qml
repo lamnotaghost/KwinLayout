@@ -1311,11 +1311,20 @@ Item {
         id: windowWatcher
         Connections {
             ignoreUnknownSignals: true
-            function onFrameGeometryChanged() { core.markDirty(); }
+            function onFrameGeometryChanged() {
+                core.markDirty();
+                if (arrowResize.target === target || (core.overlay && core.overlay.sliding
+                        && core.overlay.moveItems[0].w === target)) {
+                    core.animateArrow(target);
+                }
+            }
             function onMinimizedChanged() { core.markDirty(); }
             function onDesktopsChanged() { core.markDirty(); }
             function onOutputChanged() { core.markDirty(); }
-            function onInteractiveMoveResizeStarted() { core.onMoveResizeStarted(target); }
+            function onInteractiveMoveResizeStarted() {
+                arrowResize.target = null;
+                core.onMoveResizeStarted(target);
+            }
             function onInteractiveMoveResizeStepped() { core.onMoveResizeStepped(target); }
             function onInteractiveMoveResizeFinished() { core.onMoveResizeFinished(target); }
         }
@@ -1560,6 +1569,9 @@ Item {
         function onWindowAdded(w) { core.handleNewWindow(w); openAppsTimer.restart(); }
         function onWindowRemoved(w) {
             openAppsTimer.restart();
+            if (overlay && overlay.sliding && overlay.moveItems[0].w === w) {
+                overlay.closeNow();
+            }
             var key = String(w.internalId);
             var watcher = core.trackedWindows[key];
             if (watcher && watcher.destroy) {
@@ -1573,6 +1585,90 @@ Item {
         function onCurrentDesktopChanged() { core.markDirty(); core.hideHandle(); core.closePopups(); }
         function onCurrentActivityChanged() { core.markDirty(); core.hideHandle(); core.closePopups(); }
         function onScreensChanged() { core.markDirty(); core.hideHandle(); core.closePopups(); openAppsTimer.restart(); }
+    }
+
+    // Wayland may deliver the second press before the first resize completes.
+    Timer {
+        id: pendingTopTile
+        interval: 400
+        property var target: null
+        onTriggered: target = null
+    }
+
+    // KWin may commit the position and the client size in separate frames.
+    Timer {
+        id: arrowResize
+        property var target: null
+        property var origin: null
+        interval: 600
+        onTriggered: target = null
+    }
+
+    function animateArrow(w) {
+        if (!overlay || w.deleted || w !== Workspace.activeWindow) {
+            return;
+        }
+        arrowResize.stop();
+        arrowResize.target = null;
+        overlay.slideWindow(w, arrowResize.origin, rectOf(w));
+    }
+
+    function tileArrow(key) {
+        var w = Workspace.activeWindow;
+        if (!w || w.deleted || w.specialWindow || w.fullScreen) {
+            return;
+        }
+        arrowResize.origin = rectOf(w);
+        arrowResize.target = w;
+        arrowResize.restart();
+        var repeatUp = pendingTopTile.target === w;
+        pendingTopTile.stop();
+        pendingTopTile.target = null;
+        switch (key) {
+        case Qt.Key_Left: Workspace.slotWindowQuickTileLeft(); break;
+        case Qt.Key_Right: Workspace.slotWindowQuickTileRight(); break;
+        case Qt.Key_Down: Workspace.slotWindowQuickTileBottom(); break;
+        case Qt.Key_Up:
+            var area = screenArea(w.output);
+            var top = Qt.rect(area.x, area.y, area.width, area.height / 2);
+            if (w.maximizable && (repeatUp || sameRect(w.frameGeometry, top))) {
+                w.setMaximize(true, true);
+            } else {
+                pendingTopTile.target = w;
+                pendingTopTile.restart();
+                Workspace.slotWindowQuickTileTop();
+            }
+            break;
+        }
+    }
+
+    ShortcutHandler {
+        name: "WindowLayoutsTileTopOrMaximize"
+        text: "Шаблоны окон: верхняя половина или развернуть"
+        // The installer transfers Meta+Up after KWin registers this action.
+        sequence: ""
+        onActivated: core.tileArrow(Qt.Key_Up)
+    }
+
+    ShortcutHandler {
+        name: "WindowLayoutsTileBottom"
+        text: "Шаблоны окон: на нижнюю половину экрана"
+        sequence: ""
+        onActivated: core.tileArrow(Qt.Key_Down)
+    }
+
+    ShortcutHandler {
+        name: "WindowLayoutsTileRight"
+        text: "Шаблоны окон: на правую половину экрана"
+        sequence: ""
+        onActivated: core.tileArrow(Qt.Key_Right)
+    }
+
+    ShortcutHandler {
+        name: "WindowLayoutsTileLeft"
+        text: "Шаблоны окон: на левую половину экрана"
+        sequence: ""
+        onActivated: core.tileArrow(Qt.Key_Left)
     }
 
     ShortcutHandler {
